@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>☀️ Solar ROI Calculator (Professional Proposal)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background: #f9f9f9; }
+    h2 { color: #333; }
+    input, button { padding: 10px; margin: 5px; font-size: 16px; }
+    #result { margin-top: 20px; font-weight: bold; }
+    table { margin: 20px auto; border-collapse: collapse; width: 80%; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+    th { background: #333; color: white; }
+    .tips { margin-top: 30px; text-align: left; max-width: 700px; margin-left: auto; margin-right: auto; }
+    .dark-mode { background: #121212; color: #f9f9f9; }
+    .dark-mode table, .dark-mode th, .dark-mode td { border-color: #555; }
+    .dark-mode th { background: #222; }
+  </style>
+</head>
+<body>
+  <h2>☀️ Solar ROI (Return on Investment) Calculator</h2>
+
+  <label>Enter Your Monthly Units (kWh): </label>
+  <input id="units" type="number" placeholder="e.g. 300"><br>
+
+  <label>Electricity Rate (₹ per unit): </label>
+  <input id="rate" type="number" value="8"><br>
+
+  <label>Loan Tenure (Years): </label>
+  <input id="tenure" type="number" value="5"><br>
+
+  <label>Interest Rate (% per year): </label>
+  <input id="interest" type="number" value="10"><br>
+
+  <br>
+  <label>Upload Company Logo: </label>
+  <input type="file" id="logoInput" accept="image/*"><br><br>
+
+  <button onclick="calculate()">🔍 Calculate Solar Benefits</button>
+  <button onclick="toggleDarkMode()">🌙 Toggle Dark Mode</button>
+  <button onclick="downloadPDF()">📄 Download Proposal</button>
+
+  <p id="result"></p>
+
+  <canvas id="savingsChart" width="400" height="200"></canvas>
+  <div id="table"></div>
+
+  <div class="tips">
+    <h3>⚡ Why Go Solar?</h3>
+    <ul>
+      <li>Government subsidy reduces your installation cost up to 40%.</li>
+      <li>Return on investment in ~4–6 years.</li>
+      <li>Loan option available – pay through EMI while saving on bills.</li>
+      <li>Solar panels last 25+ years with minimal maintenance.</li>
+      <li>Environment-friendly → reduces carbon footprint 🌍.</li>
+    </ul>
+  </div>
+
+  <script>
+    let chart;
+    let latestData = {};
+    let logoBase64 = null;
+
+    // Read uploaded logo
+    document.getElementById("logoInput").addEventListener("change", function(e) {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+          logoBase64 = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+
+    function calculate() {
+      let units = parseFloat(document.getElementById("units").value);
+      let rate = parseFloat(document.getElementById("rate").value);
+      let tenure = parseFloat(document.getElementById("tenure").value);
+      let interestRate = parseFloat(document.getElementById("interest").value);
+
+      if (isNaN(units) || isNaN(rate) || isNaN(tenure) || isNaN(interestRate)) {
+        document.getElementById("result").innerHTML = "⚠️ Please enter valid numbers.";
+        return;
+      }
+
+      // Assumptions
+      let solarGenPerKW = 120;
+      let costPerKW = 70000;
+
+      let requiredKW = units / solarGenPerKW;
+      let roundedKW = Math.ceil(requiredKW);
+
+      let grossCost = roundedKW * costPerKW;
+
+      // Subsidy
+      let subsidy = 0;
+      if (roundedKW <= 3) {
+        subsidy = grossCost * 0.40;
+      } else if (roundedKW <= 10) {
+        subsidy = (3 * costPerKW * 0.40) + ((roundedKW - 3) * costPerKW * 0.20);
+      }
+      let netCost = grossCost - subsidy;
+
+      let monthlyBill = units * rate;
+      let yearlyBill = monthlyBill * 12;
+
+      let yearlySaving = yearlyBill;
+      let paybackYears = (netCost / yearlySaving).toFixed(1);
+      let lifetimeSaving = yearlySaving * 25;
+
+      // Loan
+      let P = netCost;
+      let n = tenure * 12;
+      let r = (interestRate / 100) / 12;
+      let emi = (P * r * Math.pow(1+r, n)) / (Math.pow(1+r, n) - 1);
+      let totalPayment = emi * n;
+      let interestPaid = totalPayment - P;
+
+      latestData = { units, rate, roundedKW, grossCost, subsidy, netCost, yearlyBill, yearlySaving, paybackYears, lifetimeSaving, emi, totalPayment, interestPaid, tenure };
+
+      document.getElementById("result").innerHTML =
+        `☀️ You need approx <b>${roundedKW} kW</b> solar system.<br>
+         💰 Gross Cost: <b>₹${grossCost.toLocaleString()}</b><br>
+         🏛️ Subsidy: <b>₹${subsidy.toLocaleString()}</b><br>
+         ✅ Net Cost: <b>₹${netCost.toLocaleString()}</b><br>
+         📉 Yearly Bill: <b>₹${yearlyBill.toLocaleString()}</b><br>
+         ⏳ Payback (no loan): <b>${paybackYears} years</b><br>
+         🏦 Lifetime Saving (25 yrs): <b>₹${lifetimeSaving.toLocaleString()}</b><br><br>
+         💳 Loan Option:<br>
+         ➤ EMI: <b>₹${emi.toFixed(0)}</b>/month for ${tenure} yrs<br>
+         ➤ Total Payment: <b>₹${totalPayment.toLocaleString()}</b><br>
+         ➤ Interest Paid: <b>₹${interestPaid.toLocaleString()}</b>`;
+
+      // Chart Data
+      let savings = [], gridCost = [], solarLoanCost = [];
+      for (let i = 1; i <= 25; i++) {
+        savings.push(yearlySaving * i);
+        gridCost.push(yearlyBill * i);
+        solarLoanCost.push(i <= tenure ? emi * 12 * i : totalPayment);
+      }
+
+      let ctx = document.getElementById("savingsChart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: Array.from({length: 25}, (_, i) => `Year ${i+1}`),
+          datasets: [
+            { label: 'Cumulative Savings (₹)', data: savings, borderColor: 'green', fill: false, tension: 0.2 },
+            { label: 'Grid Electricity Cost (₹)', data: gridCost, borderColor: 'red', borderDash: [5,5], fill: false, tension: 0.2 },
+            { label: 'Solar Loan Payment (₹)', data: solarLoanCost, borderColor: 'blue', fill: false, tension: 0.2 }
+          ]
+        }
+      });
+    }
+
+    async function downloadPDF() {
+      if (!latestData.roundedKW) {
+        alert("⚠️ Please calculate first.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+
+      // Add Logo if available
+      if (logoBase64) {
+        doc.addImage(logoBase64, "PNG", 150, 10, 40, 20); // top-right corner
+      }
+
+      // HEADER
+      doc.setFontSize(18);
+      doc.text("☀️ Solar Proposal Report", 20, 20);
+      doc.setFontSize(12);
+      doc.text("Prepared by: Your Company Name", 20, 30);
+      doc.text("📞 +91-98765XXXXX | ✉️ info@yourcompany.com", 20, 38);
+
+      // SYSTEM DETAILS
+      doc.setFontSize(14);
+      doc.text("System Details", 20, 55);
+      doc.setFontSize(12);
+      doc.text(`Monthly Consumption: ${latestData.units} units`, 20, 65);
+      doc.text(`Tariff: ₹${latestData.rate}/unit`, 20, 75);
+      doc.text(`System Size: ${latestData.roundedKW} kW`, 20, 85);
+      doc.text(`Gross Cost: ₹${latestData.grossCost.toLocaleString()}`, 20, 95);
+      doc.text(`Govt Subsidy: ₹${latestData.subsidy.toLocaleString()}`, 20, 105);
+      doc.text(`Net Cost: ₹${latestData.netCost.toLocaleString()}`, 20, 115);
+
+      // FINANCIAL ANALYSIS
+      doc.setFontSize(14);
+      doc.text("Financial Analysis", 20, 135);
+      doc.setFontSize(12);
+      doc.text(`Annual Bill (without solar): ₹${latestData.yearlyBill.toLocaleString()}`, 20, 145);
+      doc.text(`Annual Saving (with solar): ₹${latestData.yearlySaving.toLocaleString()}`, 20, 155);
+      doc.text(`Payback Period: ${latestData.paybackYears} years`, 20, 165);
+      doc.text(`Lifetime Savings (25 yrs): ₹${latestData.lifetimeSaving.toLocaleString()}`, 20, 175);
+
+      // LOAN OPTION
+      doc.setFontSize(14);
+      doc.text("Loan Option", 20, 195);
+      doc.setFontSize(12);
+      doc.text(`EMI: ₹${latestData.emi.toFixed(0)}/month for ${latestData.tenure} yrs`, 20, 205);
+      doc.text(`Total Payment: ₹${latestData.totalPayment.toLocaleString()}`, 20, 215);
+      doc.text(`Interest Paid: ₹${latestData.interestPaid.toLocaleString()}`, 20, 225);
+
+      // CHART
+      const canvas = document.getElementById("savingsChart");
+      const imgData = canvas.toDataURL("image/png", 1.0);
+      doc.addImage(imgData, "PNG", 15, 240, 180, 90);
+
+      // FOOTER
+      doc.setFontSize(10);
+      doc.text("✔ This is a computer-generated proposal for demonstration purposes.", 20, 335);
+      doc.text("Your Company Name © 2025", 20, 343);
+
+      doc.save("Solar_Proposal.pdf");
+    }
+
+    function toggleDarkMode() {
+      document.body.classList.toggle("dark-mode");
+    }
+  </script>
+</body>
+</html>
